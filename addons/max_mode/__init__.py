@@ -15,7 +15,10 @@ bl_info = {
     "category": "Interface",
 }
 
+import bmesh
 import bpy
+from bpy_extras.view3d_utils import location_3d_to_region_2d
+from mathutils import Matrix, Vector
 from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 from bpy.types import Operator, Panel
 
@@ -112,6 +115,8 @@ KEYS = [
     K("mesh.dissolve_mode", "BACK_SPACE", kms=MESH, ctrl=True, use_verts=True),
     K("mesh.knife_tool", "C", kms=MESH, alt=True),
     K("maxmode.shift_extrude", "LEFTMOUSE", kms=TOOLS + MESH, value="CLICK_DRAG", shift=True),
+    K("maxmode.shift_extrude", "LEFTMOUSE", kms=TOOLS + MESH, value="CLICK_DRAG",
+      shift=True, alt=True, lock_axis=True),
 ]
 
 # ---------------------------------------------------------------------------
@@ -524,24 +529,100 @@ class MAXMODE_PT_name(MaxPanel, Panel):
 
 
 class MAXMODE_OT_shift_extrude(Operator):
-    """Im Polygonmodus mit Umschalt ziehen: ausgewählte Flächen extrudieren"""
+    """Mit Umschalt ziehen: Flächen oder Kanten frei extrudieren.
+    Mit Alt + Umschalt: auf die Gizmo-Achse fixiert, die zur Ziehrichtung passt"""
     bl_idname = "maxmode.shift_extrude"
     bl_label = "Shift Extrude"
+
+    lock_axis: BoolProperty(name="Lock Axis", default=False)
 
     @classmethod
     def poll(cls, context):
         # Schlägt das fehl, greift Blenders eigene Belegung der Taste
-        return context.mode == "EDIT_MESH" and context.tool_settings.mesh_select_mode[2]
+        if context.mode != "EDIT_MESH":
+            return False
+        vert, edge, face = context.tool_settings.mesh_select_mode
+        return edge or face
+
+    # Pixel, die die Maus zurücklegen muss, bevor die Achse feststeht
+    DECIDE_DISTANCE = 12
 
     def invoke(self, context, event):
         mesh = context.edit_object.data
-        if not mesh.count_selected_items()[2]:
-            # Nichts ausgewählt: die Fläche unter der Maus nehmen
+        # Index in count_selected_items(): 1 = Kanten, 2 = Flächen
+        face = context.tool_settings.mesh_select_mode[2]
+        index = 2 if face else 1
+        if not mesh.count_selected_items()[index]:
+            # Nichts ausgewählt: das Element unter der Maus nehmen
             bpy.ops.view3d.select(location=(event.mouse_region_x, event.mouse_region_y))
-            if not mesh.count_selected_items()[2]:
+            if not mesh.count_selected_items()[index]:
                 return {"PASS_THROUGH"}
-        bpy.ops.view3d.edit_mesh_extrude_move_normal("INVOKE_DEFAULT")
+        if not self.lock_axis:
+            # Frei: Blender verschiebt parallel zur Bildschirmebene
+            bpy.ops.mesh.extrude_region_move(
+                "INVOKE_DEFAULT", TRANSFORM_OT_translate={"release_confirm": True})
+            return {"FINISHED"}
+        # Achse: erst ein Stück Mausweg abwarten, dann die Achse wählen
+        region = context.region
+        self.start = Vector((event.mouse_prev_press_x - region.x,
+                             event.mouse_prev_press_y - region.y))
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type in {"ESC", "RIGHTMOUSE"} or (
+                event.type == "LEFTMOUSE" and event.value == "RELEASE"):
+            return {"CANCELLED"}
+        if event.type != "MOUSEMOVE":
+            return {"RUNNING_MODAL"}
+        drag = Vector((event.mouse_region_x, event.mouse_region_y)) - self.start
+        if drag.length < self.DECIDE_DISTANCE:
+            return {"RUNNING_MODAL"}
+        orient, axis = drag_axis(context, drag)
+        constraint = [False, False, False]
+        constraint[axis] = True
+        bpy.ops.mesh.extrude_region_move(
+            "INVOKE_DEFAULT",
+            TRANSFORM_OT_translate={"orient_type": orient,
+                                    "constraint_axis": constraint,
+                                    "release_confirm": True})
         return {"FINISHED"}
+
+
+def drag_axis(context, drag):
+    """Achse des Gizmos, die auf dem Bildschirm am besten zur Ziehrichtung passt.
+
+    Gibt (orient_type, Achsindex 0..2) zurück. Unterstützt Global, Local und
+    View; jede andere Ausrichtung fällt auf Global zurück.
+    """
+    obj = context.edit_object
+    region, rv3d = context.region, context.region_data
+    orient = context.scene.transform_orientation_slots[0].type
+    if orient == "LOCAL":
+        basis = obj.matrix_world.to_3x3().normalized()
+    elif orient == "VIEW":
+        basis = rv3d.view_rotation.to_matrix()
+    else:
+        orient, basis = "GLOBAL", Matrix.Identity(3)
+
+    verts = [v.co for v in bmesh.from_edit_mesh(obj.data).verts if v.select]
+    pivot = obj.matrix_world @ (sum(verts, Vector()) / len(verts))
+    origin = location_3d_to_region_2d(region, rv3d, pivot)
+    step = rv3d.view_distance * 0.1  # kurz genug, um vor der Kamera zu bleiben
+
+    direction = drag.normalized()
+    best, best_score = 0, -1.0
+    for i in range(3):
+        tip = location_3d_to_region_2d(region, rv3d, pivot + basis.col[i] * step)
+        if origin is None or tip is None:
+            continue
+        screen = tip - origin
+        if screen.length < 1.0:  # Achse zeigt fast genau in die Kamera
+            continue
+        score = abs(screen.normalized().dot(direction))
+        if score > best_score:
+            best, best_score = i, score
+    return orient, best
 
 
 def next_free_name(name):

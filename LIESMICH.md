@@ -1,3 +1,5 @@
+xxx
+
 # Max-Modus für Blender
 
 Navigation, Tasten und Befehlspanel wie in 3ds Max. Gebaut mit Blender 5.3.0, Stand 17.11.2026. Das Add-on bringt keine neuen Modellierfunktionen mit: Fast jeder Knopf und jede Taste ruft einen vorhandenen Blender-Befehl auf, eigene Befehle gibt es nur dort, wo Blender kein Gegenstück hat (Unterobjekt-Ebenen, Align, Clone-Dialog, Umschalt-Ziehen).
@@ -29,6 +31,7 @@ Drei Dinge dazu:
 
 - Blender muss beim Installieren geschlossen sein, sonst überschreibt es die Einstellungen beim Beenden wieder.
 - Blender lädt das Add-on direkt aus diesem Ordner, er muss also an seinem Platz bleiben. Nach einem Umzug des Ordners `install.cmd` erneut ausführen.
+- Eingetragene Ordner mit einer anderen Kopie des Add-ons trägt `install.cmd` aus, damit keine alte Version die neue verdeckt. Die Dateien der alten Kopie bleiben liegen. Eine Kopie im Blender-Benutzerordner (`AppData\Roaming\Blender Foundation\...\scripts\addons`) meldet es nur als WARNUNG, die muss man von Hand löschen.
 - Das Skript prüft vor dem Speichern, ob jeder verwendete Befehl in der vorhandenen Blender-Version existiert, und bricht mit einer Liste ab, wenn nicht. Das ist der erste Schritt bei einer neuen Blender-Version.
 
 Als Backup genügt eine Kopie dieses Ordners. Blenders eigene Einstellungsdatei muss nicht mitgesichert werden.
@@ -124,7 +127,9 @@ Jeder Slot der Liste ist eine ID: Slot 1 ist ID 1, Slot 2 ist ID 2. Jede Fläche
 | Alt + R / Alt + L | Ring / Loop |
 | Strg + Bild auf / Bild ab | Grow / Shrink |
 | Umschalt + E | Extrude |
-| Umschalt + Ziehen (nur Polygon und Element) | Extrude der ausgewählten Flächen, ohne Auswahl der Fläche unter der Maus. Neben dem Gizmo ziehen, nicht an dessen Pfeilen |
+| Umschalt + Ziehen (Edge, Border, Polygon, Element) | Extrude der ausgewählten Kanten oder Flächen, frei parallel zur Bildschirmebene. Ist nichts ausgewählt, wird das Element unter der Maus genommen. Neben dem Gizmo ziehen, nicht an dessen Pfeilen |
+| Alt + Umschalt + Ziehen (dieselben Ebenen) | wie oben, aber auf eine Achse fixiert. Die Ziehrichtung wählt die Achse (X, Y oder Z der eingestellten Transform Orientation: Global, Local oder View, sonst Global) |
+| Umschalt + E (Polygon) | Extrude entlang der Normale |
 | Strg + Umschalt + E | Connect |
 | Strg + Umschalt + C | Chamfer |
 | Rücktaste / Strg + Rücktaste | Kante entfernen / samt Vertices |
@@ -145,7 +150,7 @@ Im 3D-Viewport gelten diese Blender-Belegungen nicht mehr:
 | F / T / L / B / P / C | Fläche füllen, Werkzeugleiste, Linked, Rahmenauswahl, Separate, Kreisauswahl | über Panel oder Befehlssuche |
 | Alt + A (Object Mode) | Auswahl aufheben | Strg + D |
 | Strg + V (Object Mode) | aus Zwischenablage einfügen | Menü Object > Paste Objects |
-| Umschalt + Ziehen (Polygonmodus) | Rahmenauswahl erweitern | Umschalt + Klick oder Strg + Klick für einzelne Flächen |
+| Umschalt + Ziehen (Edge-, Border-, Polygonmodus) | Rahmenauswahl erweitern | Umschalt + Klick oder Strg + Klick für einzelne Flächen |
 
 ## Weitere Abweichungen von Max
 
