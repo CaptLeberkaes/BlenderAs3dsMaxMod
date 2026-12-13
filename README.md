@@ -11,7 +11,7 @@ Navigation, Tasten und Befehlspanel wie in 3ds Max. Gebaut mit Blender 5.3.0, St
 | `addons\max_mode\__init__.py` | das Add-on: Tasten, Panel, eigene Befehle |
 | `install.py` | trägt den Ordner in Blender ein, aktiviert das Add-on, prüft alle Befehle |
 | `install.cmd` | startet `install.py` mit Blender |
-| `LIESMICH.md` | diese Anleitung |
+| `README.md` | diese Anleitung |
 
 ## Installieren (auch auf einem anderen Rechner)
 
