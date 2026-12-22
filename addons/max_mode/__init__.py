@@ -177,7 +177,7 @@ EDIT_VERTICES = [
     B("Extrude", "view3d.edit_mesh_extrude_move_normal"),
     B("Weld", "mesh.remove_doubles", run=True),
     B("Chamfer", "mesh.bevel", affect="VERTICES"),
-    B("Target Weld", "mesh.merge", run=True, type="LAST"),
+    B("Target Weld", "maxmode.target_weld", run=True),
     B("Connect", "mesh.vert_connect_path", run=True),
     B("Remove Isolated", "mesh.delete_loose", run=True),
 ]
@@ -269,6 +269,7 @@ MODIFIERS = [
     B("Unwrap UVW", "maxmode.unwrap", run=True),
     B("Normal", "maxmode.flip_normals", run=True),
     B("Mirror", "maxmode.add_mirror", run=True, weld=False),
+    B("Shell", "object.modifier_add", run=True, type="SOLIDIFY"),
 ]
 
 # Operatoren der Stapelzeilen, jeweils mit der Eigenschaft "modifier"
@@ -513,6 +514,24 @@ class MAXMODE_OT_select(Operator):
             bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
 
         return {"FINISHED"}
+
+
+class MAXMODE_OT_target_weld(Operator):
+    """Merge selected vertices onto the last clicked vertex"""
+    bl_idname = "maxmode.target_weld"
+    bl_label = "Target Weld"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == "EDIT_MESH"
+
+    def execute(self, context):
+        try:
+            return bpy.ops.mesh.merge(type="LAST")
+        except TypeError:
+            self.report({"WARNING"}, "Target Weld: erst Quell- und Ziel-Vertex anklicken")
+            return {"CANCELLED"}
 
 
 class MAXMODE_OT_zoom_extents(Operator):
@@ -953,6 +972,10 @@ def draw_modifier_params(layout, mod):
         col.prop(mod, "use_clip", text="Slice Along Mirror")
         col.prop(mod, "use_mirror_merge", text="Weld Seam")
         col.prop(mod, "merge_threshold", text="Threshold")
+    elif mod.type == "SOLIDIFY":
+        col.prop(mod, "thickness", text="Thickness")
+        col.prop(mod, "offset", text="Offset")
+        col.prop(mod, "use_even_offset", text="Even Thickness")
     else:
         col.label(text="Parameter im Properties-Editor")
 
@@ -1139,6 +1162,7 @@ class MAXMODE_PT_smoothing(MeshEditPanel, Panel):
 CLASSES = (
     MAXMODE_OT_subobject,
     MAXMODE_OT_select,
+    MAXMODE_OT_target_weld,
     MAXMODE_OT_zoom_extents,
     MAXMODE_OT_view_perspective,
     MAXMODE_OT_align,
@@ -1208,6 +1232,7 @@ def selfcheck():
                          (bpy.types.DecimateModifier, ("ratio",)),
                          (bpy.types.MirrorModifier, ("use_axis", "use_clip",
                                                      "use_mirror_merge", "merge_threshold")),
+                         (bpy.types.SolidifyModifier, ("thickness", "offset", "use_even_offset")),
                          (bpy.types.Modifier, ("show_viewport", "name", "type"))):
         for prop in props:
             if prop not in owner.bl_rna.properties:

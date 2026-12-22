@@ -67,12 +67,13 @@ Das Aufklappmenü enthält alle Blender-Modifier. Von den acht Knöpfen darunter
 | ProOptimizer | legt Decimate an |
 | Symmetry | legt Mirror an, mit Verschweißen an der Spiegelebene |
 | Mirror | legt Mirror an, ohne Verschweißen |
+| Shell | legt Solidify an (Wandstärke/Dicke) |
 | Edit Poly | wechselt in den Edit Mode und zurück |
 | Material | legt ein neues Material als weiteren Slot an |
 | Unwrap UVW | wechselt in den Edit Mode und in den Arbeitsbereich „UV Editing“ |
 | Normal | dreht die Normalen um, im Edit Mode die Auswahl, sonst das ganze Objekt |
 
-Der Stapel ist wie in Max sortiert, Grundobjekt unten. Je Zeile: Auge (im Viewport anzeigen), Name (aktiv setzen), Pfeile (verschieben), Haken (Apply, entspricht Collapse), Kreuz (entfernen). Für Subdivision Surface, Decimate und Mirror stehen die wichtigsten Parameter direkt darunter, für alle anderen im Properties-Editor unter dem Schraubenschlüssel.
+Der Stapel ist wie in Max sortiert, Grundobjekt unten. Je Zeile: Auge (im Viewport anzeigen), Name (aktiv setzen), Pfeile (verschieben), Haken (Apply, entspricht Collapse), Kreuz (entfernen). Für Subdivision Surface, Decimate, Mirror und Solidify (Shell) stehen die wichtigsten Parameter direkt darunter, für alle anderen im Properties-Editor unter dem Schraubenschlüssel.
 
 ### Adjust Pivot
 
