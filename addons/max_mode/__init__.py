@@ -15,11 +15,14 @@ bl_info = {
     "category": "Interface",
 }
 
+from collections import deque
+import math
+
 import bmesh
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Matrix, Vector
-from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy.types import Operator, Panel
 
 # ---------------------------------------------------------------------------
@@ -86,6 +89,12 @@ KEYS = [
     K("wm.search_menu", "X"),
     K("ed.redo", "Y", ctrl=True),
     # Auswahl
+    K("maxmode.select", "LEFTMOUSE", kms=TOOLS + ("Mesh", "3D View"),
+      value="CLICK", mode="REPLACE"),
+    K("maxmode.select", "LEFTMOUSE", kms=TOOLS + ("Mesh", "3D View"),
+      value="CLICK", ctrl=True, mode="TOGGLE"),
+    K("maxmode.select", "LEFTMOUSE", kms=TOOLS + ("Mesh", "3D View"),
+      value="CLICK", alt=True, mode="DESELECT"),
     K("view3d.select", "LEFTMOUSE", kms=("Object Mode", "Mesh", "3D View"),
       value="CLICK", ctrl=True, toggle=True),
     K("view3d.select", "LEFTMOUSE", kms=("Object Mode", "Mesh", "3D View"),
@@ -343,6 +352,166 @@ class MAXMODE_OT_subobject(Operator):
             bpy.ops.object.mode_set(mode="EDIT")
         context.tool_settings.mesh_select_mode = LEVEL_MODE[self.level]
         wm.maxmode_level = self.level
+        return {"FINISHED"}
+
+
+def _face_angle(face_a, face_b):
+    na, nb = face_a.normal, face_b.normal
+    if na.length_squared < 1e-12 or nb.length_squared < 1e-12:
+        return 0.0
+    return na.angle(nb)
+
+
+def collect_element_faces(seed):
+    """Collect all visible faces connected to seed via shared vertices/edges."""
+    visited = {seed}
+    queue = deque([seed])
+    while queue:
+        face = queue.popleft()
+        for vert in face.verts:
+            for neighbor in vert.link_faces:
+                if not neighbor.hide and neighbor not in visited:
+                    visited.add(neighbor)
+                    queue.append(neighbor)
+    return visited
+
+
+def collect_angle_faces(seed, max_angle):
+    """Collect visible edge-adjacent faces whose normal angle stays within max_angle."""
+    limit = max_angle + 1e-5
+    visited = {seed}
+    queue = deque([seed])
+    while queue:
+        face = queue.popleft()
+        for edge in face.edges:
+            for neighbor in edge.link_faces:
+                if neighbor.hide or neighbor in visited:
+                    continue
+                if _face_angle(face, neighbor) <= limit:
+                    visited.add(neighbor)
+                    queue.append(neighbor)
+    return visited
+
+
+def apply_face_selection(bm, selected_indices, active_index=-1):
+    """Apply an exact set of face indices cleanly without stray vert/edge selections."""
+    for v in bm.verts:
+        v.select = False
+    for e in bm.edges:
+        e.select = False
+    bm.faces.ensure_lookup_table()
+    for f in bm.faces:
+        f.select = False
+    for idx in selected_indices:
+        bm.faces[idx].select_set(True)
+    if 0 <= active_index < len(bm.faces):
+        bm.faces.active = bm.faces[active_index]
+    else:
+        bm.faces.active = None
+    bm.select_flush_mode()
+
+
+class MAXMODE_OT_select(Operator):
+    """Click selection for Element mode and Polygon By Angle mode"""
+    bl_idname = "maxmode.select"
+    bl_label = "Max Select"
+    bl_options = {"REGISTER", "UNDO"}
+
+    mode: EnumProperty(
+        items=[
+            ("REPLACE", "Replace", "Replace current selection"),
+            ("TOGGLE", "Toggle", "Add or remove clicked group"),
+            ("DESELECT", "Deselect", "Remove clicked group from selection"),
+        ],
+        default="REPLACE",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        if context.mode != "EDIT_MESH" or context.area is None or context.area.type != "VIEW_3D":
+            return False
+        level = current_level(context)
+        if level == "ELEMENT":
+            return True
+        return level == "POLYGON" and context.window_manager.maxmode_by_angle
+
+    def invoke(self, context, event):
+        level = current_level(context)
+        objs = [ob for ob in context.objects_in_mode_unique_data if ob.type == "MESH"]
+        if not objs:
+            return {"PASS_THROUGH"}
+
+        saved = {}
+        for ob in objs:
+            bm = bmesh.from_edit_mesh(ob.data)
+            bm.faces.index_update()
+            prev_faces = {f.index for f in bm.faces if f.select}
+            prev_active = bm.faces.active.index if bm.faces.active is not None else -1
+            saved[ob] = (prev_faces, prev_active)
+            # Clear selection so view3d.select identifies the exact face under the cursor
+            apply_face_selection(bm, set(), -1)
+            bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+
+        bpy.ops.view3d.select(location=(event.mouse_region_x, event.mouse_region_y))
+
+        hit_ob = None
+        hit_index = -1
+        for ob in objs:
+            bm = bmesh.from_edit_mesh(ob.data)
+            bm.faces.index_update()
+            selected = [f for f in bm.faces if f.select]
+            if selected:
+                hit_ob = ob
+                hit_index = selected[0].index
+                break
+
+        if hit_ob is None:
+            # Empty click: keep cleared in REPLACE mode, restore previous in TOGGLE/DESELECT
+            if self.mode != "REPLACE":
+                for ob in objs:
+                    bm = bmesh.from_edit_mesh(ob.data)
+                    prev_faces, prev_active = saved[ob]
+                    apply_face_selection(bm, prev_faces, prev_active)
+                    bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+            return {"FINISHED"}
+
+        # Compute target group on the hit object
+        bm_hit = bmesh.from_edit_mesh(hit_ob.data)
+        bm_hit.faces.ensure_lookup_table()
+        bm_hit.faces.index_update()
+        seed = bm_hit.faces[hit_index]
+        if level == "ELEMENT":
+            group = {f.index for f in collect_element_faces(seed)}
+        else:
+            group = {f.index for f in collect_angle_faces(seed, context.window_manager.maxmode_angle)}
+
+        for ob in objs:
+            bm = bmesh.from_edit_mesh(ob.data)
+            prev_faces, prev_active = saved[ob]
+            if ob == hit_ob:
+                if self.mode == "REPLACE":
+                    new_faces = group
+                    new_active = hit_index
+                elif self.mode == "DESELECT":
+                    new_faces = prev_faces - group
+                    new_active = -1 if prev_active in group else prev_active
+                else:  # TOGGLE
+                    if hit_index in prev_faces:
+                        new_faces = prev_faces - group
+                        new_active = -1 if prev_active in group else prev_active
+                    else:
+                        new_faces = prev_faces | group
+                        new_active = hit_index
+            else:
+                if self.mode == "REPLACE":
+                    new_faces = set()
+                    new_active = -1
+                else:
+                    new_faces = prev_faces
+                    new_active = prev_active
+            apply_face_selection(bm, new_faces, new_active)
+            bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+
         return {"FINISHED"}
 
 
@@ -855,6 +1024,13 @@ class MAXMODE_PT_selection(MeshEditPanel, Panel):
             draw_buttons(layout, SELECTION_EDGE)
         elif level == "BORDER":
             draw_buttons(layout, SELECTION_BORDER)
+        elif level == "POLYGON":
+            wm = context.window_manager
+            row = layout.row(align=True)
+            row.prop(wm, "maxmode_by_angle", text="By Angle")
+            sub = row.row(align=True)
+            sub.active = wm.maxmode_by_angle
+            sub.prop(wm, "maxmode_angle", text="")
         elif level == "ELEMENT":
             draw_buttons(layout, SELECTION_ELEMENT, columns=1)
         verts, edges, faces = context.edit_object.data.count_selected_items()
@@ -962,6 +1138,7 @@ class MAXMODE_PT_smoothing(MeshEditPanel, Panel):
 
 CLASSES = (
     MAXMODE_OT_subobject,
+    MAXMODE_OT_select,
     MAXMODE_OT_zoom_extents,
     MAXMODE_OT_view_perspective,
     MAXMODE_OT_align,
@@ -1102,11 +1279,27 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.WindowManager.maxmode_level = StringProperty(default="OBJECT")
+    bpy.types.WindowManager.maxmode_by_angle = BoolProperty(
+        name="By Angle",
+        description="Select contiguous polygons within the angle threshold",
+        default=False,
+    )
+    bpy.types.WindowManager.maxmode_angle = FloatProperty(
+        name="Angle",
+        description="Maximum angle between adjacent polygons",
+        default=math.radians(45.0),
+        min=0.0,
+        max=math.radians(180.0),
+        subtype="ANGLE",
+        unit="ROTATION",
+    )
     register_keys()
 
 
 def unregister():
     unregister_keys()
+    del bpy.types.WindowManager.maxmode_angle
+    del bpy.types.WindowManager.maxmode_by_angle
     del bpy.types.WindowManager.maxmode_level
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

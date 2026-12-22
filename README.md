@@ -50,7 +50,7 @@ Im 3D-Viewport die Sidebar öffnen (Taste N oder der kleine Pfeil am rechten Ran
 | Name and Color | immer | Name und Farbe des aktiven Objekts, Knöpfe für die fünf Ebenen |
 | Modifier List | Object Mode und Edit Mode | Aufklappmenü, acht Schnellknöpfe, Stapel, Parameter |
 | Adjust Pivot | Object Mode | Affect Pivot Only, Center to Object, Align to World |
-| Selection | Edit Mode | Shrink, Grow, je nach Ebene Ring, Loop, Select Borders, Select Element, Anzahl der Auswahl |
+| Selection | Edit Mode | Shrink, Grow, je nach Ebene Ring, Loop, Select Borders, By Angle (Polygon), Select Element, Anzahl der Auswahl |
 | Soft Selection | Edit Mode | Use Soft Selection, Falloff, Kurvenform |
 | Edit Vertices / Edges / Borders / Polygons | Edit Mode, je nach Ebene | die Werkzeuge der Ebene |
 | Edit Geometry | Edit Mode | Preserve UVs, Create, Collapse, Detach, Slice, Cut, MSmooth, Tessellate, Make Planar, Relax, Hide |
@@ -154,7 +154,7 @@ Im 3D-Viewport gelten diese Blender-Belegungen nicht mehr:
 
 ## Weitere Abweichungen von Max
 
-- Border und Element sind in Blender keine eigenen Ebenen. Border arbeitet im Kantenmodus, Element im Flächenmodus, jeweils mit eigenen Knöpfen (Select Borders, Select Element).
+- Border ist in Blender keine eigene Ebene und arbeitet im Kantenmodus mit eigenem Knopf (Select Borders). Element (Taste 5) wählt beim Klick direkt das ganze zusammenhängende Mesh-Element (Strg+Klick toggelt, Alt+Klick zieht ab); im Polygon-Modus lässt sich im Selection-Rollout zusätzlich „By Angle“ (Winkelschwelle) zuschalten.
 - Edit Poly als Modifier im Stapel gibt es nicht. Im Edit Mode bearbeitet man immer das Grundmesh unter allen Modifiern.
 - Smoothing Groups gibt es nicht. Das Rollout bietet Smooth und Clear All, harte Kanten setzt man im Kantenmodus mit Hard / Smooth.
 - Constraints (Edge, Face, Normal) gibt es nur als Knopf „Slide“ in Edit Geometry.
